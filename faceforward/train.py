@@ -278,7 +278,8 @@ def main() -> None:
 
     # Final model: every trainable session.
     model, losses = _fit(X[pool], y[pool], sess[pool], tc)
-    print(f"\nfinal model: {int(pool.sum())} rows from {len(trainable)} sessions, final loss={losses[-1]:.4f}")
+    print(f"\nfinal model: {int(pool.sum())} rows from {len(trainable)} sessions, final loss={losses[-1]:.4f}, "
+          f"step size {model.lr_used:.4f}")
     model.save(settings.weights)
     print("wrote", settings.weights)
     print("Run it with: py -3 -m faceforward.run")

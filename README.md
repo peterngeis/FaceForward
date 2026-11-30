@@ -244,11 +244,24 @@ The first term is small when the model gives the true class high probability. Th
 \nabla_W \mathcal{L} = Z^{\top}\!\left[\,\omega \odot (P - Y)\,\right] + \lambda W, \qquad \nabla_b \mathcal{L} = \sum_i \omega_i\,(p_i - Y_i)
 ```
 
-Full-batch gradient descent, for `train.epochs` = 400 steps with learning rate $\eta$ = `train.lr` = 0.25, starting from $W_{jk} \sim \mathcal{N}(0, 0.01^2)$, $b = 0$:
+Full-batch gradient descent for `train.epochs` = 400 steps, starting from $W_{jk} \sim \mathcal{N}(0, 0.01^2)$, $b = 0$:
 
 ```math
 W \leftarrow W - \eta\,\nabla_W \mathcal{L}, \qquad b \leftarrow b - \eta\,\nabla_b \mathcal{L}
 ```
+
+**Step size.** $\eta$ can't be a fixed number. The loss is $L$-smooth with $L = \tfrac12 \lambda_{\max} + \lambda$, where $\lambda_{\max}$ is the largest eigenvalue of the weighted feature covariance $`Z^{\top} \mathrm{diag}(\omega)\, Z`$, and gradient descent only converges for $\eta < 2/L$. Neighbouring HOG cells are strongly correlated, so $\lambda_{\max}$ is in the hundreds: on my data it was 624, so the old fixed $\eta = 0.25$ was about 40 times past the limit, and the loss oscillated instead of converging. `safe_step` in `model.py` estimates $\lambda_{\max}$ with 30 power-iteration passes (about 7% extra time) and training uses
+
+```math
+\eta = \min\left(\texttt{train.lr},\ \frac{1}{L}\right)
+```
+
+which guarantees the loss goes down every step. On the same 4,809 photo pairs (3 augmented copies each), the final loss went from 1.63 (still oscillating) to 0.36, and leave-one-session-out accuracy went from 61.3% to 69.6%. Five of the six sessions improved. Session 3 was already near chance (37%) and got worse (21%): its photos look unlike the other sessions, so no setting of this model does well on it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/convergence-dark.png">
+  <img alt="Training loss per epoch (fixed step oscillates around 1.6, safe step falls smoothly to 0.36) and held-out accuracy per session (mean 61.3% before, 69.6% after)" src="docs/convergence-light.png">
+</picture>
 
 The loss is convex, so there is a single best $(W, b)$ and the result does not depend on luck. The printed "final loss" includes the $\frac{\lambda}{2}\lVert W\rVert^2$ term.
 

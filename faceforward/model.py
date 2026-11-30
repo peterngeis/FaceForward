@@ -18,6 +18,22 @@ def softmax(z: np.ndarray) -> np.ndarray:
     return e / e.sum(axis=1, keepdims=True)
 
 
+def safe_step(Xn: np.ndarray, w: np.ndarray, l2: float, iters: int = 30) -> float:
+    """Largest gradient-descent step that is guaranteed not to overshoot: 1 / L.
+
+    The Hessian of weighted softmax cross-entropy is bounded by 0.5 * (Xn^T diag(w) Xn) per
+    class, plus l2 from the penalty, so L = 0.5 * lambda_max + l2.
+    """
+    v = np.random.default_rng(1).normal(size=Xn.shape[1]).astype(Xn.dtype)
+    lam = 0.0
+    for _ in range(iters):
+        v /= np.linalg.norm(v)
+        u = Xn.T @ (w * (Xn @ v))
+        lam = float(v @ u)  # Rayleigh quotient
+        v = u
+    return 1.0 / (0.5 * lam + l2) if lam > 0 else float("inf")
+
+
 class SoftmaxRegression:
     """Multinomial logistic regression. NumPy only — no sklearn."""
 
@@ -29,6 +45,7 @@ class SoftmaxRegression:
         self.mean: np.ndarray | None = None
         self.std: np.ndarray | None = None
         self.feature_version: int | None = None  # features.FEATURE_VERSION used in training
+        self.lr_used: float | None = None  # step size fit()
 
     def _norm(self, X: np.ndarray, fit: bool = False) -> np.ndarray:
         if fit:
@@ -58,6 +75,8 @@ class SoftmaxRegression:
         b = self.b.astype(dt)
         Y = np.eye(W.shape[1], dtype=dt)[y]
         w = np.full(n, 1.0 / n, dtype=dt) if sample_weight is None else (sample_weight / sample_weight.sum()).astype(dt)
+        lr = min(lr, safe_step(Xn, w, self.l2))
+        self.lr_used = lr
         losses: list[float] = []
         for _ in range(epochs):
             P = softmax(Xn @ W + b)
